@@ -56,9 +56,9 @@ def build_fs_tools(env: ToolEnv) -> list[Tool]:
     def read_file(args: dict) -> str:
         rel = _required(args, "path")
         path = resolve(env, rel)
-        if not path.is_file():
-            raise ToolError(f"not a file: {rel}")
         try:
+            if not path.is_file():
+                raise ToolError(f"not a file: {rel}")
             lines = path.read_text(errors="replace").splitlines()
         except OSError as e:
             raise ToolError(f"cannot read {rel}: {e.strerror}") from e
@@ -71,9 +71,9 @@ def build_fs_tools(env: ToolEnv) -> list[Tool]:
     def list_dir(args: dict) -> str:
         rel = _optional_path(args)
         path = resolve(env, rel)
-        if not path.is_dir():
-            raise ToolError(f"not a directory: {rel}")
         try:
+            if not path.is_dir():
+                raise ToolError(f"not a directory: {rel}")
             names = [c.name + ("/" if c.is_dir() else "") for c in path.iterdir()
                      if c.name != ".git"]
         except OSError as e:
@@ -84,13 +84,17 @@ def build_fs_tools(env: ToolEnv) -> list[Tool]:
         pattern = _required(args, "pattern")
         try:
             rx = re.compile(pattern)
-        except re.error as e:
+        except (re.error, OverflowError) as e:
             raise ToolError(f"bad regex: {e}") from e
         rel = _optional_path(args)
         base = resolve(env, rel)
-        if not base.exists():
-            raise ToolError(f"not found: {rel}")
-        if base.is_file():
+        try:
+            if not base.exists():
+                raise ToolError(f"not found: {rel}")
+            is_file = base.is_file()
+        except OSError as e:
+            raise ToolError(f"cannot access {rel}: {e.strerror}") from e
+        if is_file:
             files = [base]
         else:
             try:
